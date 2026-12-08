@@ -11,6 +11,10 @@ on:
         type: choice
         options: [post, check-tools]
         default: post
+      ig_dry_run:
+        description: "Instagram dry run (checks everything but does NOT publish). Untick to really publish."
+        type: boolean
+        default: true
 
 permissions:
   contents: write            # lets the job commit history.json and posts.csv (also keeps the schedule alive)
@@ -46,6 +50,10 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: gemini-3.5-flash-lite
           RUN_MODE: ${{ github.event.inputs.mode || 'post' }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}     # leave the secret out = Instagram stays off
+          IG_DRY_RUN: ${{ github.event.inputs.ig_dry_run == 'true' && 'true' || 'false' }}   # manual runs default to dry run; scheduled runs publish
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}           # used to host the image on the 'media' branch
+          # IG_AI_LABEL: "true"                               # uncomment to mark posts as AI-generated on Instagram
           WAIT_MINUTES: "60"       # wait per post
           MAX_ATTEMPTS: "5"        # first post + up to 4 regenerations
           # PINTEREST_URL: "https://www.pinterest.com/YOUR_USERNAME/"
