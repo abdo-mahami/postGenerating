@@ -13,9 +13,14 @@ try:
         from bidi import get_display
     except ImportError:
         from bidi.algorithm import get_display
-    MODE = "reshaper"
-except ImportError:  # local preview fallback
-    MODE = "raqm" if features.check("raqm") else "plain"
+    HAVE_RESHAPER = True
+except ImportError:
+    HAVE_RESHAPER = False
+
+RAQM = features.check("raqm") and features.check("fribidi")
+# raqm: Pillow shapes + reorders Arabic itself (preferred).
+# reshaper: we shape + reorder, and Pillow must use the BASIC layout engine (otherwise text gets reversed twice).
+MODE = "raqm" if RAQM else ("reshaper" if HAVE_RESHAPER else "plain")
 
 THEMES = [
     dict(c1=(24, 16, 64), c2=(88, 42, 170), accent=(255, 196, 61)),
@@ -38,11 +43,9 @@ def _first(patterns):
 
 def arabic_font_path():
     return _first([
-        "fonts/*Bold*.ttf", "fonts/*.ttf",
-        "/usr/share/fonts/**/NotoSansArabic*.ttf",
-        "/usr/share/fonts/**/NotoKufiArabic*.ttf",
-        "/usr/share/fonts/**/Amiri-Bold.ttf",
-        "/usr/share/fonts/**/DejaVuSans-Bold.ttf",
+        "fonts/*Bold*.ttf", "fonts/*.ttf",          # your own font wins (Cairo / Tajawal Bold recommended)
+        "/usr/share/fonts/**/DejaVuSans-Bold.ttf",   # has Arabic + Latin
+        "/usr/share/fonts/**/Amiri-Bold.ttf",        # has Arabic + Latin
     ])
 
 
@@ -55,7 +58,8 @@ def latin_font_path():
 
 
 def load_font(path, size):
-    f = ImageFont.truetype(path, size)
+    engine = ImageFont.Layout.RAQM if MODE == "raqm" else ImageFont.Layout.BASIC
+    f = ImageFont.truetype(path, size, layout_engine=engine)
     try:
         f.set_variation_by_name("Bold")
     except Exception:  # noqa: BLE001  (static fonts have no variations)
