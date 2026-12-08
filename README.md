@@ -19,3 +19,9 @@ Optional: add a `BRAND_HANDLE` env var in the workflow to print your account nam
 - The official site is downloaded and the AI may only use that text.
 - Every tip needs a verbatim quote from the site; unsupported tips are dropped.
 - Run the workflow with mode `check-tools` to test every link (no Telegram, no post).
+
+## v4: Instagram publishing
+- Secret `IG_ACCESS_TOKEN` turns Instagram on (leave it out = off). `IG_ACCOUNT_ID` is optional (auto-detected).
+- Approve in Telegram -> 4:5 image is put on the `media` branch (repo must be PUBLIC) -> Instagram publishes it.
+- Manual runs default to a DRY RUN (everything is checked, nothing is published). Scheduled runs publish.
+- `IG_AI_LABEL: "true"` marks posts as AI-generated on Instagram.

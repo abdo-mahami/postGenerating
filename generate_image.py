@@ -5,7 +5,6 @@ import os
 
 from PIL import Image, ImageDraw, ImageFont, features
 
-W, H = 1000, 1500
 
 try:
     import arabic_reshaper
@@ -111,7 +110,18 @@ def fit_wrapped(draw, text, path, start, minimum, max_w, max_lines):
 
 
 # ---------- drawing ----------
-def _background(theme):
+# Two layouts: "pin" = 2:3 (Pinterest), "ig" = 4:5 (Instagram feed accepts 4:5 to 1.91:1)
+LAYOUTS = {
+    "pin": dict(W=1000, H=1500, badge_y=(75, 150), tool_y=270, tool_size=140, tool_w=840, bar_y=(355, 365),
+                head_y=440, head_size=70, head_w=840, card_x=(80, 920), card_h=180, gap=26, y0=770,
+                bullet_w=660, foot_y=1420, handle_y=1465),
+    "ig": dict(W=1080, H=1350, badge_y=(62, 136), tool_y=225, tool_size=130, tool_w=920, bar_y=(300, 310),
+               head_y=395, head_size=64, head_w=920, card_x=(70, 1010), card_h=190, gap=24, y0=600,
+               bullet_w=790, foot_y=1275, handle_y=1320),
+}
+
+
+def _background(theme, W, H):
     mask = Image.linear_gradient("L").resize((W, H))
     img = Image.composite(Image.new("RGB", (W, H), theme["c2"]), Image.new("RGB", (W, H), theme["c1"]), mask)
     img = img.convert("RGBA")
@@ -119,22 +129,25 @@ def _background(theme):
     d = ImageDraw.Draw(deco)
     a = theme["accent"]
     d.ellipse((-220, -220, 380, 380), fill=(*a, 38))
-    d.ellipse((700, 1050, 1300, 1650), fill=(255, 255, 255, 22))
-    d.ellipse((780, 120, 1080, 420), fill=(255, 255, 255, 16))
+    d.ellipse((W - 300, H - 450, W + 300, H + 150), fill=(255, 255, 255, 22))
+    d.ellipse((W - 220, 120, W + 80, 420), fill=(255, 255, 255, 16))
     return Image.alpha_composite(img, deco)
 
 
-def build_image(post, out_path="out/post.jpg"):
+def build_image(post, out_path="out/post.jpg", fmt="pin"):
+    """fmt 'pin': 1000x1500 JPEG + lossless PNG.  fmt 'ig': 1080x1350 JPEG (sRGB, what Instagram needs)."""
+    L = LAYOUTS[fmt]
+    W, H = L["W"], L["H"]
     os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
     ar_path, lat_path = arabic_font_path(), latin_font_path()
     if not ar_path:
         raise RuntimeError("No Arabic-capable font found. Put a .ttf file in the fonts/ folder.")
-    print(f"[image] mode={MODE} arabic_font={ar_path} latin_font={lat_path}")
+    print(f"[image] fmt={fmt} {W}x{H} mode={MODE} arabic_font={ar_path} latin_font={lat_path}")
 
     idx = int(hashlib.md5(post["tool"].encode()).hexdigest(), 16) % len(THEMES)
     theme = THEMES[idx]
     accent = theme["accent"]
-    img = _background(theme)
+    img = _background(theme, W, H)
     layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(layer)
 
@@ -142,52 +155,55 @@ def build_image(post, out_path="out/post.jpg"):
     badge = "أدوات الذكاء الاصطناعي للطلاب"
     f_badge = load_font(ar_path, 34)
     bw = tw(d, badge, f_badge) + 90
-    d.rounded_rectangle((W / 2 - bw / 2, 75, W / 2 + bw / 2, 150), radius=38, fill=(*accent, 255))
-    dtext(d, (W / 2, 113), badge, f_badge, DARK, "mm")
+    y1, y2 = L["badge_y"]
+    d.rounded_rectangle((W / 2 - bw / 2, y1, W / 2 + bw / 2, y2), radius=38, fill=(*accent, 255))
+    dtext(d, (W / 2, (y1 + y2) / 2), badge, f_badge, DARK, "mm")
 
     # tool name (Latin)
-    size = 140
+    size = L["tool_size"]
     while True:
         f_tool = load_font(lat_path, size)
-        if d.textlength(post["tool"], font=f_tool) <= 840 or size <= 50:
+        if d.textlength(post["tool"], font=f_tool) <= L["tool_w"] or size <= 50:
             break
         size -= 6
-    d.text((W / 2, 270), post["tool"], font=f_tool, fill=WHITE, anchor="mm")
-    d.rounded_rectangle((W / 2 - 70, 355, W / 2 + 70, 365), radius=5, fill=(*accent, 255))
+    d.text((W / 2, L["tool_y"]), post["tool"], font=f_tool, fill=WHITE, anchor="mm")
+    b1, b2 = L["bar_y"]
+    d.rounded_rectangle((W / 2 - 70, b1, W / 2 + 70, b2), radius=5, fill=(*accent, 255))
 
     # headline
-    f_head, head_lines = fit_wrapped(d, post["headline"], ar_path, 70, 48, 840, 3)
+    f_head, head_lines = fit_wrapped(d, post["headline"], ar_path, L["head_size"], 46, L["head_w"], 3)
     lh = int(f_head.size * 1.4)
-    y = 440 + (3 - len(head_lines)) * lh // 2
+    y = L["head_y"] + (3 - len(head_lines)) * lh // 2
     for line in head_lines:
         dtext(d, (W / 2, y), line, f_head, WHITE, "mm")
         y += lh
 
     # bullet cards
-    card_x0, card_x1 = 80, 920
-    card_h, gap, y0 = 180, 26, 770
+    x0, x1 = L["card_x"]
+    card_h, gap, y0 = L["card_h"], L["gap"], L["y0"]
     f_num = load_font(lat_path, 40)
     for i, text in enumerate(post["bullets"][:3]):
         top = y0 + i * (card_h + gap)
-        d.rounded_rectangle((card_x0, top, card_x1, top + card_h), radius=36, fill=(255, 255, 255, 38))
+        d.rounded_rectangle((x0, top, x1, top + card_h), radius=36, fill=(255, 255, 255, 38))
         cy = top + card_h / 2
-        d.ellipse((card_x1 - 94, cy - 34, card_x1 - 26, cy + 34), fill=(*accent, 255))
-        d.text((card_x1 - 60, cy), str(i + 1), font=f_num, fill=DARK, anchor="mm")
-        f_b, lines = fit_wrapped(d, text, ar_path, 44, 30, 660, 2)
+        d.ellipse((x1 - 94, cy - 34, x1 - 26, cy + 34), fill=(*accent, 255))
+        d.text((x1 - 60, cy), str(i + 1), font=f_num, fill=DARK, anchor="mm")
+        f_b, lines = fit_wrapped(d, text, ar_path, 44, 30, L["bullet_w"], 2)
         step = int(f_b.size * 1.35)
         yy = cy - (len(lines) - 1) * step / 2
         for line in lines:
-            dtext(d, (card_x1 - 120, yy), line, f_b, WHITE, "rm")
+            dtext(d, (x1 - 120, yy), line, f_b, WHITE, "rm")
             yy += step
 
     # footer
     f_foot = load_font(ar_path, 34)
-    dtext(d, (W / 2, 1420), "احفظ المنشور وشاركه مع زميلك", f_foot, (*WHITE[:3], 220), "mm")
+    dtext(d, (W / 2, L["foot_y"]), "احفظ المنشور وشاركه مع زميلك", f_foot, (*WHITE[:3], 220), "mm")
     handle = os.environ.get("BRAND_HANDLE", "").strip()
     if handle:
-        d.text((W / 2, 1465), handle, font=load_font(lat_path, 28), fill=(*accent, 255), anchor="mm")
+        d.text((W / 2, L["handle_y"]), handle, font=load_font(lat_path, 28), fill=(*accent, 255), anchor="mm")
 
     final = Image.alpha_composite(img, layer).convert("RGB")
-    final.save(out_path, quality=93)                                  # JPEG: Telegram preview / Instagram
-    final.save(os.path.splitext(out_path)[0] + ".png", optimize=True)  # lossless PNG: the file you download
+    final.save(out_path, quality=92)
+    if fmt == "pin":  # lossless PNG: the file you download
+        final.save(os.path.splitext(out_path)[0] + ".png", optimize=True)
     return out_path

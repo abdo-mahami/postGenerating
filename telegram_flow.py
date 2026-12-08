@@ -130,7 +130,7 @@ def _copy_button(label, value):
     return {"text": label, "copy_text": {"text": value[:256]}} if value else None
 
 
-def send_final(png_path, post):
+def send_final(png_path, post, note=""):
     """After approval: lossless file + copy buttons + app links, then the full text to tap-and-copy."""
     _, chat = _cfg()
     slug = re.sub(r"[^A-Za-z0-9]+", "-", post["tool"]).strip("-") or "post"
@@ -143,6 +143,8 @@ def send_final(png_path, post):
             {"text": "📸 Open Instagram", "url": INSTAGRAM_URL}]
     keyboard = {"inline_keyboard": [r for r in (row1, row2) if r] + [apps]}
     caption = f"✅ Ready to post\n\n📌 {post['title']}\n🔗 {post.get('link', '')}"
+    if note:
+        caption += f"\n\n{note}"
 
     def send(kb):
         with open(png_path, "rb") as f:

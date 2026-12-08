@@ -7,6 +7,8 @@ import traceback
 import csv_log
 import generate_image
 import generate_text
+import hosting
+import instagram
 import publisher
 import sources
 import telegram_flow
@@ -32,6 +34,28 @@ def save_history(history, tool, status):
         json.dump(history[-200:], f, ensure_ascii=False, indent=1)
 
 
+def post_to_instagram(post, ig_image):
+    dry = os.environ.get("IG_DRY_RUN", "").lower() == "true"
+    try:
+        url = hosting.upload_image(ig_image)
+        link = instagram.publish_image(url, post, dry_run=dry)
+    except Exception as e:  # noqa: BLE001
+        traceback.print_exc()
+        try:
+            telegram_flow.notify(f"⚠️ Instagram publishing failed: {e}\n\nYou can post manually with the file above.")
+        except Exception:  # noqa: BLE001
+            pass
+        return
+    try:
+        if dry:
+            telegram_flow.notify("🧪 Dry run OK: Instagram accepted the image and caption. Nothing was published.")
+        else:
+            csv_log.set_last_instagram(link)
+            telegram_flow.notify(f"📸 Published on Instagram:\n{link}")
+    except Exception:  # noqa: BLE001
+        traceback.print_exc()
+
+
 def main():
     if os.environ.get("RUN_MODE") == "check-tools":
         sources.check_all(generate_text.TOOLS)
@@ -45,8 +69,10 @@ def main():
         post = None
         try:
             post = generate_text.generate_post(history, exclude=declined_tools)
-            image = generate_image.build_image(post, "out/post.jpg")
-            status = telegram_flow.ask_approval(image, post, wait, attempt, max_attempts)
+            image = generate_image.build_image(post, "out/post.jpg")                    # 2:3 Pinterest (+ PNG)
+            ig_image = generate_image.build_image(post, "out/instagram.jpg", fmt="ig")  # 4:5 Instagram
+            preview = ig_image if instagram.enabled() else image                        # what you approve = what gets posted
+            status = telegram_flow.ask_approval(preview, post, wait, attempt, max_attempts)
         except Exception as e:  # noqa: BLE001
             traceback.print_exc()
             save_history(history, post["tool"] if post else "-", "failed")
@@ -62,13 +88,16 @@ def main():
         if status == "approved":
             csv_log.add_post(post)  # saved first, even if sending the final message fails
             try:
-                telegram_flow.send_final(os.path.splitext(image)[0] + ".png", post)
+                note = "ℹ️ This file is the Pinterest size (1000×1500)." if instagram.enabled() else ""
+                telegram_flow.send_final(os.path.splitext(image)[0] + ".png", post, note)
             except Exception as e:  # noqa: BLE001
                 traceback.print_exc()
                 try:
                     telegram_flow.notify(f"⚠️ Approved and logged, but sending the file failed: {e}")
                 except Exception:  # noqa: BLE001
                     pass
+            if instagram.enabled():
+                post_to_instagram(post, ig_image)
             publisher.publish(post, image)
             return
         if status == "timeout":
