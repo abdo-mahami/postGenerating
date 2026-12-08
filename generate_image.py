@@ -188,5 +188,6 @@ def build_image(post, out_path="out/post.jpg"):
         d.text((W / 2, 1465), handle, font=load_font(lat_path, 28), fill=(*accent, 255), anchor="mm")
 
     final = Image.alpha_composite(img, layer).convert("RGB")
-    final.save(out_path, quality=93)
+    final.save(out_path, quality=93)                                  # JPEG: Telegram preview / Instagram
+    final.save(os.path.splitext(out_path)[0] + ".png", optimize=True)  # lossless PNG: the file you download
     return out_path

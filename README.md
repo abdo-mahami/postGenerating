@@ -8,3 +8,8 @@ Secrets needed (Settings > Secrets and variables > Actions):
 
 Optional: put an Arabic `.ttf` font (e.g. Cairo or Tajawal Bold) in `fonts/` and it is used first.
 Optional: add a `BRAND_HANDLE` env var in the workflow to print your account name on the image.
+
+## v2 features
+- Decline = a new post (different tool) is generated right away, up to `MAX_ATTEMPTS`.
+- Approve = lossless PNG file + copy buttons (title / text / hashtags) + Pinterest / Instagram links.
+- Approved titles are logged in `posts.csv`.

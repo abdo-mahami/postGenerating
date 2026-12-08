@@ -46,15 +46,16 @@ Return ONLY a JSON object with exactly these keys:
 - "headline": Arabic hook, max 50 characters, no emoji
 - "bullets": array of exactly 3 Arabic strings, each max 55 characters, no emoji
 - "title": Arabic post title, max 90 characters
-- "description": Arabic, 250 to 400 characters, may include 1-2 emojis, ends with a call to save the post and follow
+- "description": Arabic, 150 to 240 characters (STRICT maximum 250), may include 1-2 emojis, ends with a short call to save the post
 - "hashtags": array of 5 or 6 strings without the # sign, mixing Arabic and English
 """
 
 
-def pick_tool(history):
+def pick_tool(history, exclude=()):
     approved = [h["tool"] for h in history if h.get("status") == "approved"]
     recent = approved[-max(1, len(TOOLS) - 6):]
-    candidates = [t for t in TOOLS if t not in recent] or TOOLS
+    candidates = [t for t in TOOLS if t not in recent and t not in exclude]
+    candidates = candidates or [t for t in TOOLS if t not in exclude] or TOOLS
     return random.choice(candidates)
 
 
@@ -88,16 +89,18 @@ def _validate(post, tool):
         "headline": str(post["headline"]).strip(),
         "bullets": bullets[:3],
         "title": str(post["title"]).strip()[:100],
-        "description": str(post["description"]).strip()[:500],
+        "description": str(post["description"]).strip(),
         "hashtags": tags[:6],
     }
     if not all([clean["headline"], clean["title"], clean["description"]]):
         raise ValueError("empty field")
+    if len(clean["description"]) > 256:  # Telegram copy buttons hold at most 256 characters
+        raise ValueError("description too long")
     return clean
 
 
-def generate_post(history):
-    tool = pick_tool(history)
+def generate_post(history, exclude=()):
+    tool = pick_tool(history, exclude)
     angle = random.choice(ANGLES)
     prompt = PROMPT.format(tool=tool, angle=angle)
     last_err = None

@@ -1,10 +1,24 @@
-"""Send the post to Telegram with Approve/Decline buttons and wait for the tap."""
+"""Telegram: approval buttons, regeneration support, and the final package
+(lossless file + copy buttons + app links)."""
 import json
 import os
+import re
 import secrets
 import time
 
 import requests
+
+# ---- button / status texts (edit freely) ----
+APPROVE = "✅ Approve"
+DECLINE = "❌ Decline"
+S_APPROVED = "✅ Approved"
+S_DECLINED = "❌ Declined"
+S_RETRY = "🔄 Generating a new post…"
+S_TIMEOUT = "⌛ Time's up, post ignored"
+
+# Telegram buttons only accept web links. These open the app on most phones.
+PINTEREST_URL = os.environ.get("PINTEREST_URL") or "https://www.pinterest.com/pin-builder/"
+INSTAGRAM_URL = os.environ.get("INSTAGRAM_URL") or "https://www.instagram.com/"
 
 
 def _cfg():
@@ -32,9 +46,13 @@ def notify(text):
     _call("sendMessage", {"chat_id": chat, "text": text[:4000]})
 
 
-def build_text(post):
-    tags = " ".join(f"#{t}" for t in post["hashtags"])
-    return f"📌 {post['title']}\n\n{post['description']}\n\n{tags}"
+def _hashtags(post):
+    return " ".join(f"#{t}" for t in post["hashtags"])
+
+
+def build_text(post, header=""):
+    head = f"{header}\n\n" if header else ""
+    return f"{head}📌 {post['title']}\n\n{post['description']}\n\n{_hashtags(post)}"
 
 
 def _latest_offset():
@@ -42,8 +60,8 @@ def _latest_offset():
     return updates[-1]["update_id"] + 1 if updates else 0
 
 
-def ask_approval(image_path, post, wait_minutes=60):
-    """Returns 'approved', 'declined' or 'timeout'."""
+def ask_approval(image_path, post, wait_minutes=60, attempt=1, max_attempts=1):
+    """Send the post and wait. Returns 'approved', 'declined' or 'timeout'."""
     _, chat = _cfg()
     uid = secrets.token_hex(4)
     offset = _latest_offset()
@@ -51,10 +69,11 @@ def ask_approval(image_path, post, wait_minutes=60):
     with open(image_path, "rb") as f:
         _call("sendPhoto", {"chat_id": chat, "caption": post["title"][:1000]}, files={"photo": f}, timeout=120)
 
-    text = build_text(post)
+    header = f"🔄 New version ({attempt}/{max_attempts})" if attempt > 1 else ""
+    text = build_text(post, header)
     keyboard = {"inline_keyboard": [[
-        {"text": "✅ موافقة", "callback_data": f"a:{uid}"},
-        {"text": "❌ رفض", "callback_data": f"d:{uid}"},
+        {"text": APPROVE, "callback_data": f"a:{uid}"},
+        {"text": DECLINE, "callback_data": f"d:{uid}"},
     ]]}
     msg = _call("sendMessage", {"chat_id": chat, "text": text, "reply_markup": keyboard})
     msg_id = msg["message_id"]
@@ -81,17 +100,54 @@ def ask_approval(image_path, post, wait_minutes=60):
             action, _, got_uid = cq.get("data", "").partition(":")
             if got_uid != uid or action not in ("a", "d"):
                 continue
-            status = "approved" if action == "a" else "declined"
-            label = "✅ تمت الموافقة" if action == "a" else "❌ تم الرفض"
+            if action == "a":
+                status, label = "approved", S_APPROVED
+            else:
+                status = "declined"
+                label = f"{S_DECLINED}\n{S_RETRY}" if attempt < max_attempts else S_DECLINED
             try:
-                _call("answerCallbackQuery", {"callback_query_id": cq["id"], "text": label})
+                _call("answerCallbackQuery", {"callback_query_id": cq["id"], "text": label.split("\n")[0]})
                 _call("editMessageText", {"chat_id": chat, "message_id": msg_id, "text": f"{text}\n\n{label}"})
             except RuntimeError as e:
                 print(f"[telegram] edit error: {e}")
             return status
 
     try:
-        _call("editMessageText", {"chat_id": chat, "message_id": msg_id, "text": f"{text}\n\n⌛ انتهت المهلة، تم تجاهل المنشور"})
+        _call("editMessageText", {"chat_id": chat, "message_id": msg_id, "text": f"{text}\n\n{S_TIMEOUT}"})
     except RuntimeError as e:
         print(f"[telegram] edit error: {e}")
     return "timeout"
+
+
+def _copy_button(label, value):
+    value = (value or "").strip()
+    # Telegram copy buttons accept 1-256 characters
+    return {"text": label, "copy_text": {"text": value[:256]}} if value else None
+
+
+def send_final(png_path, post):
+    """After approval: lossless file + copy buttons + app links, in one message."""
+    _, chat = _cfg()
+    slug = re.sub(r"[^A-Za-z0-9]+", "-", post["tool"]).strip("-") or "post"
+    fname = f"{slug}-{time.strftime('%Y%m%d-%H%M')}.png"
+
+    row1 = [b for b in (_copy_button("📋 Copy title", post["title"]),
+                        _copy_button("📋 Copy text", post["description"])) if b]
+    row2 = [b for b in (_copy_button("# Copy hashtags", _hashtags(post)),) if b]
+    apps = [{"text": "📌 Open Pinterest", "url": PINTEREST_URL},
+            {"text": "📸 Open Instagram", "url": INSTAGRAM_URL}]
+    keyboard = {"inline_keyboard": [r for r in (row1, row2) if r] + [apps]}
+    caption = f"✅ Ready to post\n\n📌 {post['title']}"
+
+    def send(kb):
+        with open(png_path, "rb") as f:
+            _call("sendDocument",
+                  {"chat_id": chat, "caption": caption[:1000], "reply_markup": json.dumps(kb)},
+                  files={"document": (fname, f, "image/png")}, timeout=180)
+
+    try:
+        send(keyboard)
+    except RuntimeError as e:
+        print(f"[telegram] final message with copy buttons failed: {e}")
+        send({"inline_keyboard": [apps]})
+        _call("sendMessage", {"chat_id": chat, "text": build_text(post)})
