@@ -53,9 +53,12 @@ def upload_image(path):
         raise HostingError(f"commit failed: HTTP {r.status_code} {r.text[:200]}")
     commit = r.json()["sha"]
 
+    # Update the branch; if it doesn't exist yet GitHub answers 404 or 422 -> create it instead.
     r = _gh("PATCH", f"/git/refs/heads/{BRANCH}", json={"sha": commit, "force": True})
-    if r.status_code == 404:
+    if r.status_code in (404, 422):
         r = _gh("POST", "/git/refs", json={"ref": f"refs/heads/{BRANCH}", "sha": commit})
+        if r.status_code == 422:  # "already exists" (created in the meantime): update it
+            r = _gh("PATCH", f"/git/refs/heads/{BRANCH}", json={"sha": commit, "force": True})
     if r.status_code not in (200, 201):
         raise HostingError(f"branch update failed: HTTP {r.status_code} {r.text[:200]}")
 
