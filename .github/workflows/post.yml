@@ -7,7 +7,7 @@ on:
   workflow_dispatch:         # manual "Run workflow" button for testing
 
 permissions:
-  contents: write            # lets the job commit history.json (also keeps the schedule alive)
+  contents: write            # lets the job commit history.json and posts.csv (also keeps the schedule alive)
 
 concurrency:
   group: daily-post
@@ -16,7 +16,7 @@ concurrency:
 jobs:
   post:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 330
     steps:
       - uses: actions/checkout@v4
 
@@ -39,7 +39,10 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: gemini-3.5-flash-lite
-          WAIT_MINUTES: "60"
+          WAIT_MINUTES: "60"       # wait per post
+          MAX_ATTEMPTS: "5"        # first post + up to 4 regenerations
+          # PINTEREST_URL: "https://www.pinterest.com/YOUR_USERNAME/"
+          # INSTAGRAM_URL: "https://www.instagram.com/YOUR_USERNAME/"
         run: python main.py
 
       - name: Save history
@@ -48,6 +51,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add history.json
+          [ -f posts.csv ] && git add posts.csv || true
           if ! git diff --cached --quiet; then
             git commit -m "Update post history"
             git pull --rebase
