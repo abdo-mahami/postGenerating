@@ -1,0 +1,55 @@
+name: Daily post
+
+on:
+  schedule:
+    - cron: "0 10 * * *"   # 11:00 Algeria time (UTC+1)
+    - cron: "0 17 * * *"   # 18:00 Algeria time (UTC+1)
+  workflow_dispatch:         # manual "Run workflow" button for testing
+
+permissions:
+  contents: write            # lets the job commit history.json (also keeps the schedule alive)
+
+concurrency:
+  group: daily-post
+  cancel-in-progress: false
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install Arabic fonts
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-noto-core fonts-hosny-amiri
+
+      - name: Install Python packages
+        run: pip install -r requirements.txt
+
+      - name: Generate, send to Telegram, wait for approval
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: gemini-3.5-flash-lite
+          WAIT_MINUTES: "60"
+        run: python main.py
+
+      - name: Save history
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add history.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Update post history"
+            git pull --rebase
+            git push
+          fi
