@@ -1,5 +1,6 @@
 """Fetch the text of a tool's official website so the AI can only use real information.
 Order: direct download first, then the free Jina Reader fallback (handles JS-heavy / bot-blocked sites)."""
+import difflib
 import re
 import time
 from html.parser import HTMLParser
@@ -47,6 +48,26 @@ def norm(s):
     return re.sub(r"\s+", " ", re.sub(r"[^\w]+", " ", s.lower())).strip()
 
 
+def supports(evidence, source, threshold=0.88):
+    """True if the quote really appears in the source. Tolerates one slipped word in a longer quote
+    (small free models often miscopy a word) but not invented text."""
+    ev = norm(evidence).split()
+    if not 5 <= len(ev) <= 40:
+        return False
+    src = norm(source).split()
+    if " ".join(ev) in " ".join(src):
+        return True
+    ev_set, n = set(ev), len(ev)
+    for i, w in enumerate(src):
+        if w not in ev_set:
+            continue
+        for ln in (n - 1, n, n + 1):
+            win = src[i:i + ln]
+            if len(win) >= n - 1 and difflib.SequenceMatcher(None, ev, win, autojunk=False).ratio() >= threshold:
+                return True
+    return False
+
+
 def _direct(url):
     r = requests.get(url, headers={"User-Agent": UA, "Accept-Language": "en-US,en;q=0.9"}, timeout=20)
     if r.status_code != 200 or "html" not in r.headers.get("content-type", "").lower():
@@ -68,15 +89,18 @@ def fetch_source(url, tool_name):
     for label, fn in (("direct", _direct), ("reader", _jina)):
         try:
             text = fn(url)
-        except (requests.RequestException, SourceError) as e:
-            errors.append(f"{label}: {type(e).__name__} {e}")
+        except SourceError as e:
+            errors.append(str(e))
+            continue
+        except requests.RequestException as e:
+            errors.append(f"{label} {type(e).__name__}")
             continue
         if len(text) < MIN_CHARS:
-            errors.append(f"{label}: only {len(text)} chars")
+            errors.append(f"{label} page too short ({len(text)} chars)")
             continue
         first_word = norm(tool_name.split()[0])
         if first_word and first_word not in norm(text):
-            errors.append(f"{label}: page does not mention '{tool_name}' (wrong or parked site?)")
+            errors.append(f"{label} page never mentions '{tool_name}'")
             continue
         print(f"[source] {tool_name}: OK via {label} ({len(text)} chars)")
         return text[:MAX_CHARS]

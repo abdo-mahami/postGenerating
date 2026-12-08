@@ -25,3 +25,7 @@ Optional: add a `BRAND_HANDLE` env var in the workflow to print your account nam
 - Approve in Telegram -> 4:5 image is put on the `media` branch (repo must be PUBLIC) -> Instagram publishes it.
 - Manual runs default to a DRY RUN (everything is checked, nothing is published). Scheduled runs publish.
 - `IG_AI_LABEL: "true"` marks posts as AI-generated on Instagram.
+
+## v5: sturdier text step
+- Quote check tolerates one miscopied word; model asked for 5 candidate tips (3 must verify) and short quotes.
+- Up to 8 tools / 10 Gemini calls per post; failure messages list why each tool was skipped.

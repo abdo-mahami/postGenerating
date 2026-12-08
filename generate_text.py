@@ -60,7 +60,8 @@ ANGLES = [
 
 MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
 FALLBACKS = [m.strip() for m in os.environ.get("GEMINI_FALLBACK_MODELS", "").split(",") if m.strip()]
-MAX_TOOLS_TRIED = 4       # if a tool's site can't be fetched / verified, try another tool
+MAX_TOOLS_TRIED = 8       # if a tool's site can't be fetched / verified, try another tool
+MAX_GEMINI_CALLS = 10     # safety cap per post
 ATTEMPTS_PER_TOOL = 2
 
 PROMPT = """You write short social media posts (Pinterest / Instagram) for Arabic-speaking college students about AI tools.
@@ -71,7 +72,7 @@ Official site: <<URL>>
 Preferred focus (only if SOURCE supports it): <<ANGLE>>
 
 HARD RULES
-- Every capability you mention must be backed by an "evidence" quote: 4 to 25 words copied EXACTLY, character for character, from SOURCE (same language as SOURCE, no edits, no translation).
+- Every capability you mention must be backed by an "evidence" quote: a SHORT phrase of 6 to 15 words copied EXACTLY, word for word, from SOURCE (same language as SOURCE, no edits, no translation, no ellipsis). Short quotes are safer: copy one clean phrase, do not merge two places.
 - Do NOT mention prices, plans, free limits, numbers, statistics, ratings, user counts, awards, or comparisons with other tools. Do NOT invent features.
 - If SOURCE does not clearly describe at least 3 student-relevant capabilities, return exactly {"error": "insufficient source"}.
 - Arabic text: simple, friendly Modern Standard Arabic. Keep the tool name in English. No emoji in headline, bullet, tip, intro.
@@ -86,7 +87,7 @@ Return ONLY a JSON object:
   "headline": Arabic hook, max 50 characters,
   "title": Arabic post title, max 90 characters,
   "intro": Arabic, ONE sentence, max 100 characters: what the tool is (based on SOURCE),
-  "items": [ exactly 4 objects, each: {"bullet": Arabic, max 55 characters, "tip": Arabic, max 85 characters, a concrete way a student can use ONE capability, "evidence": verbatim quote from SOURCE} ],
+  "items": [ exactly 5 objects, each: {"bullet": Arabic, max 55 characters, "tip": Arabic, max 85 characters, a concrete way a student can use ONE capability, "evidence": verbatim quote from SOURCE} ],
   "cta": Arabic call to save the post, max 45 characters,
   "hashtags": [5 or 6 strings without the # sign, mixing Arabic and English]
 }
@@ -145,8 +146,7 @@ def _build_post(tool, url, raw, source):
     verified = []
     for it in raw.get("items", []):
         ev = str(it.get("evidence", "")).strip()
-        n_words = len(sources.norm(ev).split())
-        if 4 <= n_words <= 40 and sources.norm(ev) in src_norm and str(it.get("tip", "")).strip() and str(it.get("bullet", "")).strip():
+        if sources.supports(ev, source) and str(it.get("tip", "")).strip() and str(it.get("bullet", "")).strip():
             verified.append({"bullet": it["bullet"].strip(), "tip": it["tip"].strip(), "evidence": ev})
         else:
             print(f"[verify] dropped unsupported tip: {str(it.get('tip'))[:60]!r}")
@@ -180,7 +180,10 @@ def _build_post(tool, url, raw, source):
 
 def generate_post(history, exclude=()):
     tried = set(exclude)
+    failures, gemini_calls = [], 0
     for _ in range(MAX_TOOLS_TRIED):
+        if gemini_calls >= MAX_GEMINI_CALLS:
+            break
         tool = pick_tool(history, tried)
         tried.add(tool)
         url = TOOLS[tool]
@@ -188,17 +191,23 @@ def generate_post(history, exclude=()):
             source = sources.fetch_source(url, tool)
         except sources.SourceError as e:
             print(f"[text] skipping {tool}: could not read its official site ({e})")
+            failures.append(f"{tool}: site unreadable ({str(e)[:90]})")
             continue
 
         prompt = (PROMPT.replace("<<TOOL>>", tool).replace("<<URL>>", url)
                   .replace("<<ANGLE>>", random.choice(ANGLES)).replace("<<SOURCE>>", source))
         for attempt in range(ATTEMPTS_PER_TOOL):
+            gemini_calls += 1
             try:
                 return _build_post(tool, url, _parse(_ask_gemini(prompt)), source)
             except InsufficientSource:
                 print(f"[text] {tool}: source not informative enough, trying another tool")
+                failures.append(f"{tool}: page not informative enough")
                 break
             except (ValueError, KeyError, TypeError, json.JSONDecodeError) as e:
                 print(f"[text] {tool} attempt {attempt + 1} rejected: {e}")
+                if attempt == ATTEMPTS_PER_TOOL - 1:
+                    failures.append(f"{tool}: {str(e)[:60]}")
                 time.sleep(4)
-    raise RuntimeError("Could not produce a verified post (tools' sites unreachable or unverifiable).")
+    summary = " | ".join(failures)[:1200]
+    raise RuntimeError(f"Could not produce a verified post. Tried: {summary}")
