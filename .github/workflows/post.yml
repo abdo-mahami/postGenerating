@@ -5,6 +5,12 @@ on:
     - cron: "0 10 * * *"   # 11:00 Algeria time (UTC+1)
     - cron: "0 17 * * *"   # 18:00 Algeria time (UTC+1)
   workflow_dispatch:         # manual "Run workflow" button for testing
+    inputs:
+      mode:
+        description: "post = normal run | check-tools = test every tool link (no Telegram)"
+        type: choice
+        options: [post, check-tools]
+        default: post
 
 permissions:
   contents: write            # lets the job commit history.json and posts.csv (also keeps the schedule alive)
@@ -39,6 +45,7 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: gemini-3.5-flash-lite
+          RUN_MODE: ${{ github.event.inputs.mode || 'post' }}
           WAIT_MINUTES: "60"       # wait per post
           MAX_ATTEMPTS: "5"        # first post + up to 4 regenerations
           # PINTEREST_URL: "https://www.pinterest.com/YOUR_USERNAME/"
