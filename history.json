@@ -13,5 +13,15 @@
   "date": "2026-12-08T01:49+00:00",
   "tool": "Napkin AI",
   "status": "approved"
+ },
+ {
+  "date": "2026-12-08T02:37+00:00",
+  "tool": "Semantic Scholar",
+  "status": "declined"
+ },
+ {
+  "date": "2026-12-08T02:37+00:00",
+  "tool": "Perplexity",
+  "status": "approved"
  }
 ]
