@@ -1,5 +1,6 @@
 """Telegram: approval buttons, regeneration support, and the final package
 (lossless file + copy buttons + app links)."""
+import html
 import json
 import os
 import re
@@ -50,9 +51,13 @@ def _hashtags(post):
     return " ".join(f"#{t}" for t in post["hashtags"])
 
 
-def build_text(post, header=""):
+def build_text(post, header="", evidence=False):
     head = f"{header}\n\n" if header else ""
-    return f"{head}📌 {post['title']}\n\n{post['description']}\n\n{_hashtags(post)}"
+    text = f"{head}📌 {post['title']}\n\n{post['description']}\n\n{_hashtags(post)}"
+    if evidence and post.get("evidence"):
+        quotes = "\n".join(f"• “{q}”" for q in post["evidence"])
+        text += f"\n\n🔎 Evidence quoted from the official site ({len(post['evidence'])}/3 verified):\n{quotes}"
+    return text
 
 
 def _latest_offset():
@@ -70,7 +75,7 @@ def ask_approval(image_path, post, wait_minutes=60, attempt=1, max_attempts=1):
         _call("sendPhoto", {"chat_id": chat, "caption": post["title"][:1000]}, files={"photo": f}, timeout=120)
 
     header = f"🔄 New version ({attempt}/{max_attempts})" if attempt > 1 else ""
-    text = build_text(post, header)
+    text = build_text(post, header, evidence=True)
     keyboard = {"inline_keyboard": [[
         {"text": APPROVE, "callback_data": f"a:{uid}"},
         {"text": DECLINE, "callback_data": f"d:{uid}"},
@@ -126,18 +131,18 @@ def _copy_button(label, value):
 
 
 def send_final(png_path, post):
-    """After approval: lossless file + copy buttons + app links, in one message."""
+    """After approval: lossless file + copy buttons + app links, then the full text to tap-and-copy."""
     _, chat = _cfg()
     slug = re.sub(r"[^A-Za-z0-9]+", "-", post["tool"]).strip("-") or "post"
     fname = f"{slug}-{time.strftime('%Y%m%d-%H%M')}.png"
 
     row1 = [b for b in (_copy_button("📋 Copy title", post["title"]),
-                        _copy_button("📋 Copy text", post["description"])) if b]
+                        _copy_button("🔗 Copy link", post.get("link"))) if b]
     row2 = [b for b in (_copy_button("# Copy hashtags", _hashtags(post)),) if b]
     apps = [{"text": "📌 Open Pinterest", "url": PINTEREST_URL},
             {"text": "📸 Open Instagram", "url": INSTAGRAM_URL}]
     keyboard = {"inline_keyboard": [r for r in (row1, row2) if r] + [apps]}
-    caption = f"✅ Ready to post\n\n📌 {post['title']}"
+    caption = f"✅ Ready to post\n\n📌 {post['title']}\n🔗 {post.get('link', '')}"
 
     def send(kb):
         with open(png_path, "rb") as f:
@@ -150,4 +155,11 @@ def send_final(png_path, post):
     except RuntimeError as e:
         print(f"[telegram] final message with copy buttons failed: {e}")
         send({"inline_keyboard": [apps]})
-        _call("sendMessage", {"chat_id": chat, "text": build_text(post)})
+
+    # The description is longer than a copy button allows (256 chars), so: tap the block to copy it all.
+    try:
+        _call("sendMessage", {"chat_id": chat, "parse_mode": "HTML",
+                              "text": "📋 Tap the text below to copy it:\n\n<code>" + html.escape(post["description"]) + "</code>"})
+    except RuntimeError as e:
+        print(f"[telegram] code block failed: {e}")
+        _call("sendMessage", {"chat_id": chat, "text": post["description"]})

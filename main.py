@@ -8,6 +8,7 @@ import csv_log
 import generate_image
 import generate_text
 import publisher
+import sources
 import telegram_flow
 
 HISTORY = "history.json"
@@ -32,6 +33,9 @@ def save_history(history, tool, status):
 
 
 def main():
+    if os.environ.get("RUN_MODE") == "check-tools":
+        sources.check_all(generate_text.TOOLS)
+        return
     history = load_history()
     wait = int(os.environ.get("WAIT_MINUTES") or 60)          # wait per post
     max_attempts = int(os.environ.get("MAX_ATTEMPTS") or 5)   # 1 post + regenerations
