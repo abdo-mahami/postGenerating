@@ -2,8 +2,10 @@ name: Daily post
 
 on:
   schedule:
-    - cron: "0 10 * * *"   # 11:00 Algeria time (UTC+1)
-    - cron: "0 17 * * *"   # 18:00 Algeria time (UTC+1)
+    # BACKUP only. The exact 11:00 / 18:00 triggers come from cron-job.org (see README).
+    # Off the top of the hour on purpose: GitHub delays/drops runs scheduled at :00.
+    - cron: "17 10 * * *"  # 11:17 Algeria time (UTC+1)
+    - cron: "17 17 * * *"  # 18:17 Algeria time (UTC+1)
   workflow_dispatch:         # manual "Run workflow" button for testing
     inputs:
       mode:
@@ -11,6 +13,10 @@ on:
         type: choice
         options: [post, check-tools]
         default: post
+      trigger:
+        description: "Leave as 'manual' (cron-job.org sends 'external')"
+        type: string
+        default: manual
       ig_dry_run:
         description: "Instagram dry run (checks everything but does NOT publish). Untick to really publish."
         type: boolean
@@ -35,6 +41,9 @@ jobs:
           python-version: "3.12"
           cache: pip
 
+      - name: Log trigger (for debugging delays)
+        run: echo "event=${{ github.event_name }} cron='${{ github.event.schedule }}' trigger='${{ github.event.inputs.trigger }}' now_utc=$(date -u +%H:%M:%S)"
+
       - name: Install Arabic fonts
         run: |
           sudo apt-get update -qq
@@ -50,6 +59,9 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: gemini-3.5-flash-lite
           RUN_MODE: ${{ github.event.inputs.mode || 'post' }}
+          RUN_TRIGGER: ${{ github.event_name == 'schedule' && 'schedule' || github.event.inputs.trigger || 'manual' }}
+          POST_SLOTS: "11:00,18:00"          # Algeria time
+          MAX_LATE_MINUTES: "180"            # a run later than this after its slot is skipped
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}     # leave the secret out = Instagram stays off
           IG_DRY_RUN: ${{ github.event.inputs.ig_dry_run == 'true' && 'true' || 'false' }}   # manual runs default to dry run; scheduled runs publish
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}           # used to host the image on the 'media' branch
