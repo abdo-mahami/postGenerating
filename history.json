@@ -63,5 +63,10 @@
   "date": "2026-12-08T23:45+00:00",
   "tool": "Speechify",
   "status": "approved"
+ },
+ {
+  "date": "2026-12-09T03:13+00:00",
+  "tool": "Notion AI",
+  "status": "timeout"
  }
 ]
