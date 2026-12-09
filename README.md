@@ -1,4 +1,4 @@
-# pin-autoposter
+# pin-autoposter (still under creation)
 
 Generates 2 Arabic posts a day (AI tools for college students), sends each to Telegram
 for approval, then stops. Publishing is a placeholder in `publisher.py` for now.
