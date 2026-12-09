@@ -1,4 +1,4 @@
-# pin-autoposter (still under creation)
+# pin-autoposter
 
 Generates 2 Arabic posts a day (AI tools for college students), sends each to Telegram
 for approval, then stops. Publishing is a placeholder in `publisher.py` for now.
@@ -29,3 +29,17 @@ Optional: add a `BRAND_HANDLE` env var in the workflow to print your account nam
 ## v5: sturdier text step
 - Quote check tolerates one miscopied word; model asked for 5 candidate tips (3 must verify) and short quotes.
 - Up to 8 tools / 10 Gemini calls per post; failure messages list why each tool was skipped.
+
+## v6: reliable schedule
+GitHub's own cron is only a BACKUP (11:17 / 18:17, off the top of the hour). The exact triggers come from
+cron-job.org calling the GitHub API. `slot.py` makes sure each slot (11:00 / 18:00 Algeria time) is handled
+once and that a run more than 180 minutes late is skipped (you get a Telegram note).
+
+cron-job.org job (create one per slot):
+- URL:    https://api.github.com/repos/OWNER/REPO/actions/workflows/post.yml/dispatches
+- Method: POST
+- Headers: Accept: application/vnd.github+json | Authorization: Bearer YOUR_TOKEN |
+           X-GitHub-Api-Version: 2022-11-28 | Content-Type: application/json
+- Body:   {"ref":"main","inputs":{"trigger":"external","ig_dry_run":"false"}}
+- Success = HTTP 204
+Token: GitHub > Settings > Developer settings > Fine-grained tokens, only this repo, permission "Actions: Read and write".

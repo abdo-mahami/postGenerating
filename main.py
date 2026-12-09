@@ -10,6 +10,7 @@ import generate_text
 import hosting
 import instagram
 import publisher
+import slot
 import sources
 import telegram_flow
 
@@ -24,12 +25,15 @@ def load_history():
         return []
 
 
-def save_history(history, tool, status):
-    history.append({
+def save_history(history, tool, status, slot_id=None):
+    entry = {
         "date": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="minutes"),
         "tool": tool,
         "status": status,
-    })
+    }
+    if slot_id:
+        entry["slot"] = slot_id
+    history.append(entry)
     with open(HISTORY, "w", encoding="utf-8") as f:
         json.dump(history[-200:], f, ensure_ascii=False, indent=1)
 
@@ -61,6 +65,16 @@ def main():
         sources.check_all(generate_text.TOOLS)
         return
     history = load_history()
+    trigger = os.environ.get("RUN_TRIGGER") or "manual"
+    run, reason, slot_id, loud = slot.should_run(trigger, history)
+    print(f"[slot] trigger={trigger} -> {'RUN' if run else 'SKIP'}: {reason}")
+    if not run:
+        if loud:
+            try:
+                telegram_flow.notify(f"⏭ Skipped a post: the run {reason}.")
+            except Exception:  # noqa: BLE001
+                pass
+        return
     wait = int(os.environ.get("WAIT_MINUTES") or 60)          # wait per post
     max_attempts = int(os.environ.get("MAX_ATTEMPTS") or 5)   # 1 post + regenerations
     declined_tools = []
@@ -75,7 +89,7 @@ def main():
             status = telegram_flow.ask_approval(preview, post, wait, attempt, max_attempts)
         except Exception as e:  # noqa: BLE001
             traceback.print_exc()
-            save_history(history, post["tool"] if post else "-", "failed")
+            save_history(history, post["tool"] if post else "-", "failed", slot_id)
             try:
                 telegram_flow.notify(f"⚠️ Bot run failed: {e}")
             except Exception:  # noqa: BLE001
@@ -83,7 +97,7 @@ def main():
             sys.exit(1)
 
         print(f"[main] attempt {attempt}: {status}")
-        save_history(history, post["tool"], status)
+        save_history(history, post["tool"], status, slot_id)
 
         if status == "approved":
             csv_log.add_post(post)  # saved first, even if sending the final message fails
