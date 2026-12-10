@@ -84,5 +84,11 @@
   "tool": "Khanmigo",
   "status": "approved",
   "slot": "2026-12-10T11:00"
+ },
+ {
+  "date": "2026-12-10T17:01+00:00",
+  "tool": "-",
+  "status": "failed",
+  "slot": "2026-12-10T18:00"
  }
 ]
