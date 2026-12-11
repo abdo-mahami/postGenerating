@@ -2,28 +2,28 @@ name: Daily post
 
 on:
   schedule:
-    # BACKUP only. The exact 11:00 / 18:00 triggers come from cron-job.org (see README).
+    # BACKUP only. The exact 11:00 / 18:00 triggers come from the Cloudflare Worker (scheduler/worker.js, see README).
     # Off the top of the hour on purpose: GitHub delays/drops runs scheduled at :00.
     - cron: "17 10 * * *"  # 11:17 Algeria time (UTC+1)
     - cron: "17 17 * * *"  # 18:17 Algeria time (UTC+1)
   workflow_dispatch:         # manual "Run workflow" button for testing
     inputs:
       mode:
-        description: "post = normal run | check-tools = test every tool link (no Telegram)"
+        description: "post = normal run | check-sheet = test tools.csv and logos (no post)"
         type: choice
-        options: [post, check-tools]
+        options: [post, check-sheet]
         default: post
       trigger:
-        description: "Leave as 'manual' (cron-job.org sends 'external')"
+        description: "Leave as 'manual' (the Cloudflare Worker sends 'external')"
         type: string
         default: manual
       ig_dry_run:
-        description: "Instagram dry run (checks everything but does NOT publish). Untick to really publish."
+        description: "Dry run: tests everything but does NOT publish and does NOT use up a tool. Untick to really publish."
         type: boolean
         default: true
 
 permissions:
-  contents: write            # lets the job commit history.json and posts.csv (also keeps the schedule alive)
+  contents: write            # lets the job commit history.json, rotation.json and posts.csv (also keeps the schedule alive)
 
 concurrency:
   group: daily-post
@@ -52,24 +52,25 @@ jobs:
       - name: Install Python packages
         run: pip install -r requirements.txt
 
-      - name: Generate, send to Telegram, wait for approval
+      - name: Generate, send to Telegram, wait for approval, publish
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: gemini-3.5-flash-lite
+          GEMINI_FALLBACK_MODELS: ""          # add a second model name here (comma separated), e.g. "model-a,model-b"
           RUN_MODE: ${{ github.event.inputs.mode || 'post' }}
           RUN_TRIGGER: ${{ github.event_name == 'schedule' && 'schedule' || github.event.inputs.trigger || 'manual' }}
-          POST_SLOTS: "11:00,18:00"          # Algeria time
+          POST_SLOTS: "11:00,18:00"          # Algeria time. Runs far outside these times (night) are skipped
           MAX_LATE_MINUTES: "180"            # a run later than this after its slot is skipped
+          WAIT_MINUTES: "60"                 # wait per version for your tap
+          MAX_ATTEMPTS: "5"                  # first version + up to 4 rewrites / tool skips
+          POST_LANGUAGE: "Modern Standard Arabic (simple, natural, direct)"
+          BASE_HASHTAGS: "AI_for_students,أدوات_الذكاء_الاصطناعي"   # always added to every post
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}     # leave the secret out = Instagram stays off
           IG_DRY_RUN: ${{ github.event.inputs.ig_dry_run == 'true' && 'true' || 'false' }}   # manual runs default to dry run; scheduled runs publish
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}           # used to host the image on the 'media' branch
           # IG_AI_LABEL: "true"                               # uncomment to mark posts as AI-generated on Instagram
-          WAIT_MINUTES: "60"       # wait per post
-          MAX_ATTEMPTS: "5"        # first post + up to 4 regenerations
-          # PINTEREST_URL: "https://www.pinterest.com/YOUR_USERNAME/"
-          # INSTAGRAM_URL: "https://www.instagram.com/YOUR_USERNAME/"
         run: python main.py
 
       - name: Save history
@@ -78,6 +79,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add history.json
+          [ -f rotation.json ] && git add rotation.json || true
           [ -f posts.csv ] && git add posts.csv || true
           if ! git diff --cached --quiet; then
             git commit -m "Update post history"
