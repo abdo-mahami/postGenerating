@@ -1,10 +1,12 @@
-"""Build a 1000x1500 Pinterest-style image with Pillow (Arabic-safe, no AI needed)."""
+"""Instagram image (1080x1350, 4:5): logo card + hook + teaser + 'details in the caption' pill.
+Two layouts and eight color themes, so repeated posts about the same tool look different."""
 import glob
 import hashlib
 import os
 
-from PIL import Image, ImageDraw, ImageFont, features
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, features
 
+W, H = 1080, 1350
 
 try:
     import arabic_reshaper
@@ -18,7 +20,7 @@ except ImportError:
 
 RAQM = features.check("raqm") and features.check("fribidi")
 # raqm: Pillow shapes + reorders Arabic itself (preferred).
-# reshaper: we shape + reorder, and Pillow must use the BASIC layout engine (otherwise text gets reversed twice).
+# reshaper: we shape + reorder, and Pillow must use the BASIC layout engine (otherwise text is reversed twice).
 MODE = "raqm" if RAQM else ("reshaper" if HAVE_RESHAPER else "plain")
 
 THEMES = [
@@ -27,9 +29,19 @@ THEMES = [
     dict(c1=(60, 10, 40), c2=(190, 45, 100), accent=(255, 214, 102)),
     dict(c1=(10, 50, 40), c2=(16, 130, 100), accent=(255, 226, 120)),
     dict(c1=(20, 30, 70), c2=(40, 90, 200), accent=(120, 230, 200)),
+    dict(c1=(45, 20, 10), c2=(180, 80, 30), accent=(255, 222, 120)),
+    dict(c1=(15, 25, 45), c2=(70, 70, 160), accent=(160, 220, 255)),
+    dict(c1=(30, 10, 50), c2=(120, 40, 140), accent=(255, 170, 200)),
 ]
 WHITE = (255, 255, 255)
 DARK = (25, 20, 50)
+
+# Two layouts (A = logo on top, B = hook on top). y values are line centers unless noted.
+LAYOUTS = [
+    dict(card=440, card_top=180, name_y=700, bar=(758, 766), hook_y=858, hook_size=72, teaser_gap=58),
+    dict(card=400, card_top=480, name_y=935, bar=(992, 1000), hook_y=262, hook_size=76, teaser_gap=None, teaser_y=1062),
+]
+PILL = (1195, 1272)
 
 
 def _first(patterns):
@@ -110,21 +122,9 @@ def fit_wrapped(draw, text, path, start, minimum, max_w, max_lines):
 
 
 # ---------- drawing ----------
-# Two layouts: "pin" = 2:3 (Pinterest), "ig" = 4:5 (Instagram feed accepts 4:5 to 1.91:1)
-LAYOUTS = {
-    "pin": dict(W=1000, H=1500, badge_y=(75, 150), tool_y=270, tool_size=140, tool_w=840, bar_y=(355, 365),
-                head_y=440, head_size=70, head_w=840, card_x=(80, 920), card_h=180, gap=26, y0=770,
-                bullet_w=660, foot_y=1420, handle_y=1465),
-    "ig": dict(W=1080, H=1350, badge_y=(62, 136), tool_y=225, tool_size=130, tool_w=920, bar_y=(300, 310),
-               head_y=395, head_size=64, head_w=920, card_x=(70, 1010), card_h=190, gap=24, y0=600,
-               bullet_w=790, foot_y=1275, handle_y=1320),
-}
-
-
-def _background(theme, W, H):
+def _background(theme):
     mask = Image.linear_gradient("L").resize((W, H))
-    img = Image.composite(Image.new("RGB", (W, H), theme["c2"]), Image.new("RGB", (W, H), theme["c1"]), mask)
-    img = img.convert("RGBA")
+    img = Image.composite(Image.new("RGB", (W, H), theme["c2"]), Image.new("RGB", (W, H), theme["c1"]), mask).convert("RGBA")
     deco = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(deco)
     a = theme["accent"]
@@ -134,20 +134,34 @@ def _background(theme, W, H):
     return Image.alpha_composite(img, deco)
 
 
-def build_image(post, out_path="out/post.jpg", fmt="pin"):
-    """fmt 'pin': 1000x1500 JPEG + lossless PNG.  fmt 'ig': 1080x1350 JPEG (sRGB, what Instagram needs)."""
-    L = LAYOUTS[fmt]
-    W, H = L["W"], L["H"]
+def _is_light(logo):
+    px = [p for p in logo.resize((64, 64)).getdata() if p[3] > 128]
+    if not px:
+        return False
+    return sum(0.299 * r + 0.587 * g + 0.114 * b for r, g, b, _ in px) / len(px) > 225
+
+
+def _shadow(box, radius):
+    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    x0, y0, x1, y1 = box
+    ImageDraw.Draw(layer).rounded_rectangle((x0, y0 + 16, x1, y1 + 16), radius=radius, fill=(0, 0, 0, 110))
+    return layer.filter(ImageFilter.GaussianBlur(22))
+
+
+def build_image(post, out_path="out/post.jpg", logo_path=None, pass_no=1, variation=0):
+    """Saves a JPEG (Instagram) and a lossless PNG (the file you download). Returns out_path."""
     os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
     ar_path, lat_path = arabic_font_path(), latin_font_path()
     if not ar_path:
         raise RuntimeError("No Arabic-capable font found. Put a .ttf file in the fonts/ folder.")
-    print(f"[image] fmt={fmt} {W}x{H} mode={MODE} arabic_font={ar_path} latin_font={lat_path}")
 
-    idx = int(hashlib.md5(post["tool"].encode()).hexdigest(), 16) % len(THEMES)
-    theme = THEMES[idx]
+    theme_idx = (int(hashlib.md5(post["tool"].encode()).hexdigest(), 16) + (pass_no - 1) * 3 + variation * 2) % len(THEMES)
+    theme = THEMES[theme_idx]
     accent = theme["accent"]
-    img = _background(theme, W, H)
+    L = LAYOUTS[(pass_no - 1 + variation) % len(LAYOUTS)]
+    print(f"[image] mode={MODE} theme={theme_idx} layout={'AB'[(pass_no - 1 + variation) % 2]} logo={'yes' if logo_path else 'MISSING'}")
+
+    img = _background(theme)
     layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(layer)
 
@@ -155,55 +169,68 @@ def build_image(post, out_path="out/post.jpg", fmt="pin"):
     badge = "أدوات الذكاء الاصطناعي للطلاب"
     f_badge = load_font(ar_path, 34)
     bw = tw(d, badge, f_badge) + 90
-    y1, y2 = L["badge_y"]
-    d.rounded_rectangle((W / 2 - bw / 2, y1, W / 2 + bw / 2, y2), radius=38, fill=(*accent, 255))
-    dtext(d, (W / 2, (y1 + y2) / 2), badge, f_badge, DARK, "mm")
+    d.rounded_rectangle((W / 2 - bw / 2, 62, W / 2 + bw / 2, 136), radius=37, fill=(*accent, 255))
+    dtext(d, (W / 2, 99), badge, f_badge, DARK, "mm")
 
-    # tool name (Latin)
-    size = L["tool_size"]
+    # logo card
+    size, top = L["card"], L["card_top"]
+    box = (W / 2 - size / 2, top, W / 2 + size / 2, top + size)
+    logo = None
+    if logo_path:
+        try:
+            logo = Image.open(logo_path).convert("RGBA")
+            logo.thumbnail((int(size * 0.76), int(size * 0.76)), Image.LANCZOS)
+        except Exception:  # noqa: BLE001
+            logo = None
+    card_fill = (28, 28, 40, 255) if (logo and _is_light(logo)) else (255, 255, 255, 255)
+    img = Image.alpha_composite(img, _shadow(box, 76))
+    d.rounded_rectangle(box, radius=76, fill=card_fill)
+    if logo:
+        layer.paste(logo, (int(W / 2 - logo.width / 2), int(top + size / 2 - logo.height / 2)), logo)
+    else:  # fallback badge: first letter
+        r = int(size * 0.32)
+        d.ellipse((W / 2 - r, top + size / 2 - r, W / 2 + r, top + size / 2 + r), fill=(*accent, 255))
+        d.text((W / 2, top + size / 2), post["tool"][0].upper(), font=load_font(lat_path, int(size * 0.5)), fill=DARK, anchor="mm")
+
+    # tool name (Latin) + accent bar
+    s = 84
     while True:
-        f_tool = load_font(lat_path, size)
-        if d.textlength(post["tool"], font=f_tool) <= L["tool_w"] or size <= 50:
+        f_name = load_font(lat_path, s)
+        if d.textlength(post["tool"], font=f_name) <= 900 or s <= 40:
             break
-        size -= 6
-    d.text((W / 2, L["tool_y"]), post["tool"], font=f_tool, fill=WHITE, anchor="mm")
-    b1, b2 = L["bar_y"]
-    d.rounded_rectangle((W / 2 - 70, b1, W / 2 + 70, b2), radius=5, fill=(*accent, 255))
+        s -= 4
+    d.text((W / 2, L["name_y"]), post["tool"], font=f_name, fill=WHITE, anchor="mm")
+    b1, b2 = L["bar"]
+    d.rounded_rectangle((W / 2 - 70, b1, W / 2 + 70, b2), radius=4, fill=(*accent, 255))
 
-    # headline
-    f_head, head_lines = fit_wrapped(d, post["headline"], ar_path, L["head_size"], 46, L["head_w"], 3)
-    lh = int(f_head.size * 1.4)
-    y = L["head_y"] + (3 - len(head_lines)) * lh // 2
-    for line in head_lines:
-        dtext(d, (W / 2, y), line, f_head, WHITE, "mm")
+    # hook
+    f_hook, hook_lines = fit_wrapped(d, post["hook"], ar_path, L["hook_size"], 40, 920, 2)
+    lh = int(f_hook.size * 1.38)
+    y = L["hook_y"]
+    for line in hook_lines:
+        dtext(d, (W / 2, y), line, f_hook, WHITE, "mm")
         y += lh
+    hook_end = y - lh
 
-    # bullet cards
-    x0, x1 = L["card_x"]
-    card_h, gap, y0 = L["card_h"], L["gap"], L["y0"]
-    f_num = load_font(lat_path, 40)
-    for i, text in enumerate(post["bullets"][:3]):
-        top = y0 + i * (card_h + gap)
-        d.rounded_rectangle((x0, top, x1, top + card_h), radius=36, fill=(255, 255, 255, 38))
-        cy = top + card_h / 2
-        d.ellipse((x1 - 94, cy - 34, x1 - 26, cy + 34), fill=(*accent, 255))
-        d.text((x1 - 60, cy), str(i + 1), font=f_num, fill=DARK, anchor="mm")
-        f_b, lines = fit_wrapped(d, text, ar_path, 44, 30, L["bullet_w"], 2)
-        step = int(f_b.size * 1.35)
-        yy = cy - (len(lines) - 1) * step / 2
-        for line in lines:
-            dtext(d, (x1 - 120, yy), line, f_b, WHITE, "rm")
-            yy += step
+    # teaser
+    f_tz, tz_lines = fit_wrapped(d, post["teaser"], ar_path, 40, 30, 880, 2)
+    ty = L.get("teaser_y") or (hook_end + lh / 2 + L["teaser_gap"])
+    for line in tz_lines:
+        dtext(d, (W / 2, ty), line, f_tz, (255, 255, 255, 215), "mm")
+        ty += int(f_tz.size * 1.35)
 
-    # footer
-    f_foot = load_font(ar_path, 34)
-    dtext(d, (W / 2, L["foot_y"]), "احفظ المنشور وشاركه مع زميلك", f_foot, (*WHITE[:3], 220), "mm")
-    handle = os.environ.get("BRAND_HANDLE", "").strip()
-    if handle:
-        d.text((W / 2, L["handle_y"]), handle, font=load_font(lat_path, 28), fill=(*accent, 255), anchor="mm")
+    # footer pill: "full details in the caption" + small down arrow
+    pill_text = "التفاصيل كاملة في الكابشن"
+    f_pill = load_font(ar_path, 38)
+    pw = tw(d, pill_text, f_pill) + 150
+    p1, p2 = PILL
+    d.rounded_rectangle((W / 2 - pw / 2, p1, W / 2 + pw / 2, p2), radius=39, fill=(*accent, 255))
+    cy = (p1 + p2) / 2
+    dtext(d, (W / 2 + 28, cy), pill_text, f_pill, DARK, "mm")
+    ax = W / 2 - pw / 2 + 62
+    d.polygon([(ax - 17, cy - 9), (ax + 17, cy - 9), (ax, cy + 13)], fill=DARK)
 
     final = Image.alpha_composite(img, layer).convert("RGB")
     final.save(out_path, quality=92)
-    if fmt == "pin":  # lossless PNG: the file you download
-        final.save(os.path.splitext(out_path)[0] + ".png", optimize=True)
+    final.save(os.path.splitext(out_path)[0] + ".png", optimize=True)
     return out_path

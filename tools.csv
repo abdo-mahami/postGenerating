@@ -1,0 +1,31 @@
+﻿name,link,description
+Demo Study Buddy,https://example.com/study-buddy,"Demo Study Buddy is an AI study assistant built for university students.
+You upload lecture slides, PDFs and typed notes, and it turns them into a clear summary with the key points highlighted.
+It generates practice questions and flashcards from your own material, so you revise what you will actually be tested on.
+It explains difficult concepts step by step, in simple language, and can re-explain them at a different level if you are still stuck.
+It builds a revision schedule around your exam dates and reminds you what to review each day.
+Students can use it free with a university email address."
+NoteNest Demo,https://example.com/notenest,"NoteNest Demo is a note-taking app with a built-in AI that organises everything you write.
+It records lectures, transcribes them in real time and separates the transcript into topics with timestamps.
+It cleans messy notes into structured outlines with headings and bullet points.
+You can ask questions across all of your notes at once, for example ""what did the professor say about inflation?"", and get an answer with the source note.
+It links related notes from different courses so you can see connections before an exam.
+It exports to PDF and shares notebooks with classmates for group projects."
+Quiz Forge Demo,https://example.com/quiz-forge,"Quiz Forge Demo creates practice exams from any text, PDF, or web page.
+It writes multiple-choice, true or false and short-answer questions, and marks your answers instantly with an explanation for every mistake.
+It tracks which topics you keep getting wrong and builds the next quiz around them.
+It supports timed exam mode so you can rehearse under real conditions.
+Teachers and study groups can share quizzes with a link.
+It works in English, French and Arabic."
+Essay Compass Demo,https://example.com/essay-compass,"Essay Compass Demo is an AI writing coach for academic essays and reports.
+It helps you build an outline from your topic and your sources before you write a single paragraph.
+It gives feedback on structure, argument strength and clarity, and shows exactly where a paragraph loses focus.
+It checks that every claim in your draft has a matching citation and formats references in APA, MLA and other common styles.
+It suggests clearer wording without changing your ideas, so the essay stays yours.
+It includes a plagiarism self-check so you can fix problems before you submit."
+Slide Spark Demo,https://example.com/slide-spark,"Slide Spark Demo turns an outline, a document or a rough idea into a complete presentation in minutes.
+It chooses a clean layout, writes concise slide text and suggests visuals for every slide.
+It creates speaker notes so you know what to say on each slide.
+It can shorten a 30-slide deck into a 5-minute version for class presentations.
+Everything stays editable, and you can export to PowerPoint or PDF.
+It offers templates made for academic presentations and thesis defences."

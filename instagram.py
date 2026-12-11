@@ -54,12 +54,11 @@ def _account_id(token):
 
 
 def build_caption(post):
-    tags = " ".join(f"#{t}" for t in post["hashtags"][:30])
-    return f"{post['description']}\n\n{tags}"[:2200]
+    return post["caption"][:2200]
 
 
 def build_alt_text(post):
-    return (post["headline"] + ". " + " ".join(post["bullets"]))[:1000]
+    return post["alt"][:1000]
 
 
 def _wait_finished(token, container_id):
