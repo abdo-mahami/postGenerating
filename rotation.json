@@ -65,9 +65,12 @@
  ],
  "done": [
   "ChatGPT (Study Mode)",
-  "Claude (Learning Mode)"
+  "Claude (Learning Mode)",
+  "Gemini Notebook (formerly NotebookLM)"
  ],
- "skipped": [],
+ "skipped": [
+  "Google Gemini (Guided Learning)"
+ ],
  "pass": 1,
  "first_seen": "2026-12",
  "reminded": ""
