@@ -67,7 +67,8 @@
   "ChatGPT (Study Mode)",
   "Claude (Learning Mode)",
   "Gemini Notebook (formerly NotebookLM)",
-  "Perplexity (Learn Mode and Education Pro)"
+  "Perplexity (Learn Mode and Education Pro)",
+  "Grammarly"
  ],
  "skipped": [
   "Google Gemini (Guided Learning)"
