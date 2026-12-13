@@ -68,7 +68,8 @@
   "Claude (Learning Mode)",
   "Gemini Notebook (formerly NotebookLM)",
   "Perplexity (Learn Mode and Education Pro)",
-  "Grammarly"
+  "Grammarly",
+  "QuillBot"
  ],
  "skipped": [
   "Google Gemini (Guided Learning)"
