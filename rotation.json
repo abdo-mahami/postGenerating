@@ -69,7 +69,8 @@
   "Gemini Notebook (formerly NotebookLM)",
   "Perplexity (Learn Mode and Education Pro)",
   "Grammarly",
-  "QuillBot"
+  "QuillBot",
+  "Quizlet"
  ],
  "skipped": [
   "Google Gemini (Guided Learning)"
