@@ -72,10 +72,12 @@
   "QuillBot",
   "Quizlet",
   "Khanmigo (Khan Academy)",
-  "Duolingo"
+  "Duolingo",
+  "Notion (Education plan and Notion AI)"
  ],
  "skipped": [
-  "Google Gemini (Guided Learning)"
+  "Google Gemini (Guided Learning)",
+  "Microsoft Copilot (Study and Learn)"
  ],
  "pass": 1,
  "first_seen": "2026-12",
