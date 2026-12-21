@@ -84,12 +84,14 @@
   "StudyFetch",
   "Gamma",
   "Speechify",
-  "Brainly"
+  "Brainly",
+  "Scite"
  ],
  "skipped": [
   "Google Gemini (Guided Learning)",
   "Microsoft Copilot (Study and Learn)",
-  "Canva (Education, Campus and Magic Studio)"
+  "Canva (Education, Campus and Magic Studio)",
+  "Coursera Coach"
  ],
  "pass": 1,
  "first_seen": "2026-12",
