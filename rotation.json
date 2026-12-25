@@ -87,13 +87,15 @@
   "Brainly",
   "Scite",
   "ResearchRabbit",
-  "Scholarcy"
+  "Scholarcy",
+  "Jenni AI"
  ],
  "skipped": [
   "Google Gemini (Guided Learning)",
   "Microsoft Copilot (Study and Learn)",
   "Canva (Education, Campus and Magic Studio)",
-  "Coursera Coach"
+  "Coursera Coach",
+  "Gauth"
  ],
  "pass": 1,
  "first_seen": "2026-12",
