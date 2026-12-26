@@ -63,8 +63,12 @@
   "Gauth",
   "Gemini Notebook (formerly NotebookLM)"
  ],
- "done": [],
- "skipped": [],
+ "done": [
+  "Canva (Education, Campus and Magic Studio)"
+ ],
+ "skipped": [
+  "Knowt"
+ ],
  "pass": 2,
  "first_seen": "2026-12",
  "reminded": ""
