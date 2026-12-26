@@ -411,5 +411,11 @@
   "tool": "Knowt",
   "status": "timeout",
   "slot": "2026-12-25T18:00"
+ },
+ {
+  "date": "2026-12-26T11:00+00:00",
+  "tool": "Knowt",
+  "status": "timeout",
+  "slot": "2026-12-26T11:00"
  }
 ]
