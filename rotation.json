@@ -67,7 +67,8 @@
   "Canva (Education, Campus and Magic Studio)"
  ],
  "skipped": [
-  "Knowt"
+  "Knowt",
+  "Semantic Scholar"
  ],
  "pass": 2,
  "first_seen": "2026-12",
