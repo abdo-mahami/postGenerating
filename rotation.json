@@ -69,7 +69,8 @@
  ],
  "skipped": [
   "Knowt",
-  "Semantic Scholar"
+  "Semantic Scholar",
+  "ResearchRabbit"
  ],
  "pass": 2,
  "first_seen": "2026-12",
