@@ -498,5 +498,11 @@
   "tool": "Quizlet",
   "status": "failed",
   "slot": "2026-12-30T18:00"
+ },
+ {
+  "date": "2026-12-31T11:01+00:00",
+  "tool": "Quizlet",
+  "status": "timeout",
+  "slot": "2026-12-31T11:00"
  }
 ]
