@@ -519,5 +519,18 @@
   "tool": "Khanmigo (Khan Academy)",
   "status": "timeout",
   "slot": "2027-01-01T11:00"
+ },
+ {
+  "date": "2027-01-01T18:44+00:00",
+  "tool": "Khanmigo (Khan Academy)",
+  "status": "declined",
+  "slot": "2027-01-01T18:00",
+  "action": "skip"
+ },
+ {
+  "date": "2027-01-01T19:44+00:00",
+  "tool": "Otter.ai",
+  "status": "timeout",
+  "slot": "2027-01-01T18:00"
  }
 ]
