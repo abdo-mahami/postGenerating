@@ -532,5 +532,11 @@
   "tool": "Otter.ai",
   "status": "timeout",
   "slot": "2027-01-01T18:00"
+ },
+ {
+  "date": "2027-01-02T11:02+00:00",
+  "tool": "Otter.ai",
+  "status": "timeout",
+  "slot": "2027-01-02T11:00"
  }
 ]
